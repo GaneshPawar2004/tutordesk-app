@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -5,6 +7,7 @@ import '../../data/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../auth/login_screen.dart';
+import 'logo_crop_dialog.dart';
 import 'plan_screens.dart';
 
 /// My Profile: name, institute name (owner), password, delete account, logout.
@@ -92,15 +95,20 @@ class ProfileScreen extends StatelessWidget {
     final file = await ImagePicker()
         .pickImage(
           source: ImageSource.gallery,
-          maxWidth: 400,
-          maxHeight: 400,
-          imageQuality: 85,
+          maxWidth: 1600,
+          maxHeight: 1600,
+          imageQuality: 95,
         )
         .catchError((_) => null);
     if (file == null || !context.mounted) return;
     final bytes = await file.readAsBytes();
     if (!context.mounted) return;
-    if (await runApi(context, () => appState.uploadLogo(bytes)) &&
+    final cropped = await showDialog<Uint8List>(
+      context: context,
+      builder: (_) => LogoCropDialog(bytes: bytes),
+    );
+    if (cropped == null || !context.mounted) return;
+    if (await runApi(context, () => appState.uploadLogo(cropped)) &&
         context.mounted) {
       showSuccess(context, 'Logo saved — it will appear on receipts.');
     }
