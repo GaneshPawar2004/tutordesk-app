@@ -247,59 +247,72 @@ class _BatchCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final b = batch;
-    final senders = b.senders.map((s) => '${s.name} ${s.count}').join(', ');
+    final senders = b.senders.map((s) => '${s.name} (${s.count})').join(', ');
+    // Lists without a person were made by the server: fingerprint attendance
+    // (present on punch, absent at the class cutoff).
+    final startedBy = b.createdBy.isNotEmpty
+        ? b.createdBy
+        : (b.kind == 'present' || b.kind == 'absent')
+        ? 'Fingerprint machine'
+        : '—';
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          b.title,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '${b.sent} of ${b.total} sent'
+          '${b.remaining > 0 ? ' · ${b.remaining} left' : ''}'
+          '${b.failed > 0 ? ' · ${b.failed} failed' : ''}'
+          '${b.expired ? ' · rest expired' : ''}',
+          style: TextStyle(
+            color: b.remaining > 0 ? AppColors.danger : AppColors.success,
+            fontWeight: FontWeight.w600,
+            fontSize: 13,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          'Started by $startedBy · ${_when(b.createdAt)}'
+          '${senders.isEmpty ? '' : '\nSent by $senders'}',
+          style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+        ),
+      ],
+    );
+    final view = TextButton(onPressed: onOpen, child: const Text('VIEW'));
     return Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: onOpen,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(15, 12, 12, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                b.title,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${b.sent} of ${b.total} sent'
-                '${b.remaining > 0 ? ' · ${b.remaining} left' : ''}'
-                '${b.failed > 0 ? ' · ${b.failed} failed' : ''}'
-                '${b.expired ? ' · rest expired' : ''}',
-                style: TextStyle(
-                  color: b.remaining > 0 ? AppColors.danger : AppColors.success,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'Started by ${b.createdBy.isEmpty ? '—' : b.createdBy} · ${_when(b.createdAt)}'
-                '${senders.isEmpty ? '' : '\nSent by $senders'}',
-                style: const TextStyle(
-                  color: AppColors.textMuted,
-                  fontSize: 12,
-                ),
-              ),
-              // Wraps onto a second line on narrow phones.
-              Align(
-                alignment: Alignment.centerRight,
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 4,
+          padding: EdgeInsets.fromLTRB(15, 12, 8, actions.isEmpty ? 12 : 8),
+          child: actions.isEmpty
+              // Sent lists: VIEW beside the text, no empty row below.
+              ? Row(
                   children: [
-                    TextButton(onPressed: onOpen, child: const Text('VIEW')),
-                    ...actions,
+                    Expanded(child: info),
+                    view,
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    info,
+                    // Wraps onto a second line on narrow phones.
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 4,
+                        children: [view, ...actions],
+                      ),
+                    ),
                   ],
                 ),
-              ),
-            ],
-          ),
         ),
       ),
     );
