@@ -48,6 +48,27 @@ class _ClassesScreenState extends State<ClassesScreen> {
     if (picked == null || !mounted) return;
     final hhmm =
         '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+    // Say the time in words (am/pm is easy to miss in the clock), and warn
+    // when it has already passed: the absent marking then happens right away.
+    final label = switch (hhmm) {
+      '12:00' => '12:00 pm (noon)',
+      '00:00' => '12:00 am (midnight)',
+      _ => formatHm(hhmm),
+    };
+    final now = TimeOfDay.now();
+    final passed =
+        picked.hour * 60 + picked.minute <= now.hour * 60 + now.minute;
+    final ok = await confirmDialog(
+      context,
+      title: 'Cutoff $label?',
+      message:
+          'Every day, students of ${c.name} who have not punched by $label '
+          'will be marked absent.'
+          '${passed ? '\n\n⚠ $label has already passed today: students of ${c.name} who have not punched today will be marked absent within a minute.' : ''}',
+      confirmLabel: 'SET',
+      confirmColor: AppColors.primary,
+    );
+    if (!ok || !mounted) return;
     if (await runApi(context, () => appState.setClassCutoff(c, hhmm)) &&
         mounted) {
       showSuccess(

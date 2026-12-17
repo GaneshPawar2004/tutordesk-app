@@ -61,7 +61,8 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
     return true;
   }
 
-  Future<void> _link() async {
+  /// Types the serial number (when the machine is not in the list above).
+  Future<void> _typeSerial() async {
     final ctrl = TextEditingController();
     final sn = await showDialog<String>(
       context: context,
@@ -100,11 +101,27 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
       ),
     );
     if (sn == null || sn.isEmpty || !mounted) return;
-    if (await _do(() => api.post('/devices', {'sn': sn})) && mounted) {
-      showSuccess(
+    await _link(sn);
+  }
+
+  Future<void> _link(String sn) async {
+    final res = await runApiValue(
+      context,
+      () => api.post('/devices', {'sn': sn}),
+    );
+    if (res == null || !mounted) return;
+    setState(() => _data = Map<String, dynamic>.from(res as Map));
+    if (res['seen'] == false) {
+      showNotice(
         context,
-        'Machine linked. Every student now has a Machine ID.',
+        'Linked $sn, but a machine with this serial number has not contacted '
+        'Kaksha yet.\n\nCheck the number on the machine (M/OK → System Info → '
+        'Device Info) and its Cloud Server setting. If the number is wrong, '
+        'unlink it (⋮) and link again.',
+        title: 'Machine not connected yet',
       );
+    } else {
+      showSuccess(context, 'Machine linked');
     }
   }
 
@@ -123,42 +140,81 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
   Future<void> _setSms(String mode) =>
       _do(() => api.patch('/devices/settings', {'attendanceSms': mode}));
 
-  Future<void> _sendStudents(Map<String, dynamic> d) async {
-    final users = (d['users'] as num?)?.toInt() ?? 0;
-    final known = (d['knownIds'] as num?)?.toInt() ?? 0;
-    // Old users on the machine whose IDs Kaksha does not know could clash.
-    if (users > known) {
-      final ok = await confirmDialog(
-        context,
-        title: 'Old users on the machine',
-        message:
-            'The machine has $users users, but Kaksha knows the IDs of only $known. '
-            'If an old user has the same ID as one of your students, their name '
-            'on the machine will be replaced and their finger will mark that student.\n\n'
-            'Best: delete old users on the machine first (M/OK → User Mgt). '
-            'Send anyway?',
-        confirmLabel: 'SEND',
-        confirmColor: AppColors.primary,
-      );
-      if (!ok || !mounted) return;
-    }
+  Future<void> _sendStudents(
+    Map<String, dynamic> d, {
+    bool renumber = false,
+    bool keep = false,
+  }) async {
     final res = await runApiValue(
       context,
-      () => api.post('/devices/${d['sn']}/send-students'),
+      () => api.post('/devices/${d['sn']}/send-students', {
+        'renumber': renumber,
+        'keep': keep,
+      }),
     );
     if (res == null || !mounted) return;
     setState(() => _data = Map<String, dynamic>.from(res as Map));
     appState.loadAll().ignore();
+
+    // Students whose Machine ID already belongs to someone else on the machine.
+    final clashes = (res['clashes'] as List).cast<Map<String, dynamic>>();
+    if (clashes.isNotEmpty) {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('IDs already used on the machine'),
+          content: SingleChildScrollView(
+            child: Text(
+              'These Machine IDs already belong to other people on the machine '
+              '(for example from an older app):\n\n'
+              '${clashes.map((c) => '• ID ${c['machineId']} → ${c['name']}${c['hasFinger'] == true ? ' (someone else\'s fingerprint is on this ID)' : ''}').join('\n')}'
+              '\n\nIf you use them, those people\'s fingers will mark your '
+              'students present. Give these students free IDs instead?',
+              style: const TextStyle(fontSize: 13),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('CANCEL'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, 'keep'),
+              child: const Text('USE ANYWAY'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, 'renumber'),
+              child: const Text('GIVE NEW IDS'),
+            ),
+          ],
+        ),
+      );
+      if (choice == null || !mounted) return;
+      return _sendStudents(
+        d,
+        renumber: choice == 'renumber',
+        keep: choice == 'keep',
+      );
+    }
+
     final n = (res['queued'] as num).toInt();
+    final devices = (res['devices'] as List).cast<Map<String, dynamic>>();
+    final waiting = devices.isEmpty
+        ? 0
+        : (devices.first['waiting'] as num?)?.toInt() ?? 0;
     showNotice(
       context,
-      n == 0
-          ? 'All students are already on the machine.'
-          : '$n students will appear on the machine within a minute '
+      n > 0
+          ? '$n students will appear on the machine within a minute '
                 '(it must be on and online).\n\n'
                 'Then enrol each finger on the machine: M/OK → User Mgt → '
                 'All Users → choose the name → Edit → Fingerprint → press the '
-                'finger 3 times.',
+                'finger 3 times.'
+                '${renumber ? '\n\nStudents with new IDs must enrol their finger again.' : ''}'
+          : waiting > 0
+          ? '$waiting students are still waiting for the machine to collect '
+                'them. Check that the machine is on and connected.'
+          : 'All students are already on the machine.',
       title: 'Sending students',
     );
   }
@@ -181,10 +237,15 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
         ),
         build: (_) => [
           pw.TableHelper.fromTextArray(
-            headers: ['Machine ID', 'Student', 'Class', 'Finger enrolled ✓'],
+            headers: ['Machine ID', 'Student', 'Class', 'Finger enrolled'],
             data: [
               for (final r in rows)
-                ['${r['machineId'] ?? '—'}', r['name'], r['className'], ''],
+                [
+                  '${r['machineId'] ?? '—'}',
+                  r['name'],
+                  r['className'],
+                  r['hasFinger'] == true ? 'Yes' : '',
+                ],
             ],
             cellStyle: const pw.TextStyle(fontSize: 11),
             headerStyle: pw.TextStyle(
@@ -241,7 +302,11 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
 
   List<Widget> _content(Map<String, dynamic> data) {
     final devices = (data['devices'] as List).cast<Map<String, dynamic>>();
-    if (devices.isEmpty) return [_setupCard(), const SizedBox(height: 10)];
+    if (devices.isEmpty) {
+      final calling = (data['waitingMachines'] as List? ?? const [])
+          .cast<Map<String, dynamic>>();
+      return [_setupCard(calling), const SizedBox(height: 10)];
+    }
     final d = devices.first;
     return [
       _statusCard(d, data),
@@ -254,7 +319,7 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
     ];
   }
 
-  Widget _setupCard() => Card(
+  Widget _setupCard(List<Map<String, dynamic>> calling) => Card(
     child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -277,16 +342,36 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
           ),
           const SizedBox(height: 6),
           const Text(
-            '3. Find the serial number: M/OK → System Info → Device Info.',
+            '3. Within a minute the machine appears below: tap LINK. '
+            '(Pull down to refresh.)',
           ),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: _link,
-              icon: const Icon(Icons.link),
-              label: const Text('LINK MACHINE'),
+          const SizedBox(height: 12),
+          if (calling.isEmpty)
+            const Text(
+              'No machine is calling Kaksha yet.',
+              style: TextStyle(color: AppColors.textMuted, fontSize: 13),
             ),
+          for (final m in calling)
+            Card(
+              color: const Color(0xFFE8F5E9),
+              child: ListTile(
+                leading: const Icon(
+                  Icons.fingerprint,
+                  color: AppColors.success,
+                ),
+                title: Text(m['sn'] as String),
+                subtitle: const Text('Machine calling Kaksha now'),
+                trailing: ElevatedButton(
+                  onPressed: () => _link(m['sn'] as String),
+                  child: const Text('LINK'),
+                ),
+              ),
+            ),
+          const SizedBox(height: 6),
+          TextButton.icon(
+            onPressed: _typeSerial,
+            icon: const Icon(Icons.keyboard_outlined),
+            label: const Text('TYPE SERIAL NUMBER INSTEAD'),
           ),
         ],
       ),
@@ -436,6 +521,9 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
   Widget _studentsCard(Map<String, dynamic> d, Map<String, dynamic> data) {
     final waiting = (d['waiting'] as num?)?.toInt() ?? 0;
     final failed = (d['failed'] as num?)?.toInt() ?? 0;
+    final ready = d['ready'] == true;
+    final total = (data['students'] as num?)?.toInt() ?? 0;
+    final fingers = (data['studentsWithFinger'] as num?)?.toInt() ?? 0;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -448,13 +536,16 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              '${data['students']} students. Each has a Machine ID '
-              '(shown in the student\'s details).',
+              ready
+                  ? '$total students · $fingers with a fingerprint on the machine. '
+                        'Machine IDs are shown in each student\'s details.'
+                  : '$total students. Waiting for the machine to report the '
+                        'people already on it (it must be on and connected)…',
               style: const TextStyle(fontSize: 13),
             ),
             if (waiting > 0)
               Text(
-                '$waiting waiting to reach the machine…',
+                '$waiting students waiting for the machine to collect them…',
                 style: const TextStyle(fontSize: 13, color: AppColors.warning),
               ),
             if (failed > 0)
@@ -466,7 +557,7 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
-                onPressed: () => _sendStudents(d),
+                onPressed: ready ? () => _sendStudents(d) : null,
                 icon: const Icon(Icons.send_to_mobile_outlined),
                 label: const Text('SEND STUDENTS TO MACHINE'),
               ),
