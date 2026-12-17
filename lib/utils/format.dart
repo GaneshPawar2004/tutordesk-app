@@ -55,3 +55,11 @@ String formatFeeStart(String? v) {
   final m = RegExp(r'^\d{4}-\d{2}$').hasMatch(v ?? '');
   return m ? formatMonth(v) : formatDate(parseFeeStart(v));
 }
+
+/// "17:05" (24-hour, as the server sends it) → "5:05 pm".
+String formatHm(String? hhmm) {
+  final m = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(hhmm ?? '');
+  if (m == null) return hhmm ?? '';
+  final h = int.parse(m.group(1)!);
+  return '${h % 12 == 0 ? 12 : h % 12}:${m.group(2)} ${h < 12 ? 'am' : 'pm'}';
+}

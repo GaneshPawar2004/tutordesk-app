@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/app_state.dart';
 import '../../data/models.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/format.dart';
 import '../../widgets/common.dart';
 import 'class_detail_screen.dart';
 import 'import_class.dart';
@@ -35,6 +36,27 @@ class _ClassesScreenState extends State<ClassesScreen> {
     }
   }
 
+  /// Students of [c] who have not punched on the fingerprint machine by the
+  /// chosen time are marked absent (and their parents get the absence SMS).
+  Future<void> _setCutoff(SchoolClass c) async {
+    final parts = (c.cutoffTime ?? '17:15').split(':').map(int.parse).toList();
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: parts[0], minute: parts[1]),
+      helpText: '${c.name}: absent if not punched by',
+    );
+    if (picked == null || !mounted) return;
+    final hhmm =
+        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+    if (await runApi(context, () => appState.setClassCutoff(c, hhmm)) &&
+        mounted) {
+      showSuccess(
+        context,
+        '${c.name}: students not punched by ${formatHm(hhmm)} will be marked absent',
+      );
+    }
+  }
+
   Future<void> _showOptions(SchoolClass c) async {
     final action = await showModalBottomSheet<String>(
       context: context,
@@ -47,6 +69,25 @@ class _ClassesScreenState extends State<ClassesScreen> {
               title: const Text('Rename class'),
               onTap: () => Navigator.pop(ctx, 'rename'),
             ),
+            // Fingerprint machine: when students who did not punch are absent.
+            if (appState.isOwner) ...[
+              ListTile(
+                leading: const Icon(Icons.fingerprint),
+                title: const Text('Fingerprint cutoff time'),
+                subtitle: Text(
+                  c.cutoffTime == null
+                      ? 'Not set · no automatic absent'
+                      : 'Not punched by ${formatHm(c.cutoffTime)} = absent',
+                ),
+                onTap: () => Navigator.pop(ctx, 'cutoff'),
+              ),
+              if (c.cutoffTime != null)
+                ListTile(
+                  leading: const Icon(Icons.timer_off_outlined),
+                  title: const Text('Remove cutoff time'),
+                  onTap: () => Navigator.pop(ctx, 'cutoff-off'),
+                ),
+            ],
             // Only the admin can delete classes.
             if (appState.isOwner)
               ListTile(
@@ -66,6 +107,12 @@ class _ClassesScreenState extends State<ClassesScreen> {
     );
     if (!mounted) return;
     if (action == 'rename') _addOrRename(existing: c);
+    if (action == 'cutoff') _setCutoff(c);
+    if (action == 'cutoff-off' &&
+        await runApi(context, () => appState.setClassCutoff(c, null)) &&
+        mounted) {
+      showSuccess(context, 'Cutoff removed for ${c.name}');
+    }
     if (action == 'delete') {
       final ok = await confirmDialog(
         context,

@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 /// `flutter run --dart-define=API_URL=http://192.168.0.10:4000/api/v1`.
 const apiBaseUrl = String.fromEnvironment(
   'API_URL',
-  defaultValue: 'https://tutordesk-backend.onrender.com/api/v1',
+  defaultValue: 'https://13-236-232-113.sslip.io/api/v1',
 );
 
 /// The server's web address (privacy policy, terms), e.g. https://….onrender.com

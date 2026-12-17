@@ -5,13 +5,20 @@ DateTime? parseDate(Object? v) =>
 double _num(Object? v) => v is num ? v.toDouble() : 0;
 
 class SchoolClass {
-  SchoolClass({required this.id, required this.name});
+  SchoolClass({required this.id, required this.name, this.cutoffTime});
 
-  factory SchoolClass.fromJson(Map<String, dynamic> j) =>
-      SchoolClass(id: j['id'] as String, name: j['name'] as String);
+  factory SchoolClass.fromJson(Map<String, dynamic> j) => SchoolClass(
+    id: j['id'] as String,
+    name: j['name'] as String,
+    cutoffTime: j['cutoffTime'] as String?,
+  );
 
   final String id;
   String name;
+
+  /// Fingerprint attendance: students who have not punched by this time
+  /// ("HH:MM", 24-hour) are marked absent. Null = never.
+  String? cutoffTime;
 }
 
 class Student {
@@ -34,6 +41,7 @@ class Student {
     this.monthlyFee = 0,
     this.feeStart,
     this.monthsBilled = 0,
+    this.machineId,
   });
 
   /// Fee fields are missing for staff without fee access; they read as 0.
@@ -56,6 +64,7 @@ class Student {
     monthlyFee: _num(j['monthlyFee']),
     feeStart: j['feeStart'] as String?,
     monthsBilled: (j['monthsBilled'] as num?)?.toInt() ?? 0,
+    machineId: (j['machineId'] as num?)?.toInt(),
   );
 
   final String id;
@@ -82,6 +91,9 @@ class Student {
   /// First billed month, "YYYY-MM" (null without a monthly fee).
   String? feeStart;
   int monthsBilled;
+
+  /// User ID on the fingerprint machine (null = none).
+  int? machineId;
 
   bool get hasMonthlyFee => monthlyFee > 0 && feeStart != null;
 
@@ -337,8 +349,10 @@ class AttendanceDay {
     required this.sms,
     required this.changes,
     this.notes = const {},
+    this.punches = const {},
     this.savedBy,
     this.savedAt,
+    this.cutoffTime,
   });
 
   final bool saved;
@@ -360,4 +374,10 @@ class AttendanceDay {
 
   /// studentId → reason for "others" (e.g. Sick).
   final Map<String, String> notes;
+
+  /// studentId → fingerprint punch of the day ("HH:MM"; late = after the cutoff).
+  final Map<String, ({String time, bool late})> punches;
+
+  /// The class's fingerprint cutoff ("HH:MM"), if any.
+  final String? cutoffTime;
 }

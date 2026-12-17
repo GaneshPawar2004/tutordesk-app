@@ -1,3 +1,4 @@
+import 'fingerprint_screen.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -358,6 +359,19 @@ class ProfileScreen extends StatelessWidget {
                             : 'Shown on PDF receipts · tap to change',
                       ),
                       onTap: () => _changeLogo(context),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.fingerprint),
+                      title: const Text('Fingerprint machine'),
+                      subtitle: const Text(
+                        'Automatic attendance from an eSSL machine',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const FingerprintScreen(),
+                        ),
+                      ),
                     ),
                     SwitchListTile(
                       secondary: const Icon(Icons.calendar_month_outlined),

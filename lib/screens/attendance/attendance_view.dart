@@ -395,10 +395,18 @@ class _AttendanceViewState extends State<AttendanceView> {
     final day = _day;
     if (day == null) return const SizedBox.shrink();
     final dirty = _dirty;
-    final text = !day.saved
+    final saved = !day.saved
         ? 'Not saved yet for this date'
         : 'Saved by ${day.savedBy ?? '—'}'
               '${day.savedAt == null ? '' : ' at ${_time(day.savedAt!)}, ${formatDate(day.savedAt)}'}';
+    // Fingerprint machine: how many punched, and when the rest become absent.
+    final fingerprint = [
+      if (day.punches.isNotEmpty) '${day.punches.length} punched',
+      if (day.cutoffTime != null) 'absent after ${formatHm(day.cutoffTime)}',
+    ];
+    final text = fingerprint.isEmpty
+        ? saved
+        : '$saved\nFingerprint: ${fingerprint.join(' · ')}';
     return Card(
       color: dirty
           ? const Color(0xFFFFF8E1)
@@ -630,6 +638,7 @@ class _AttendanceViewState extends State<AttendanceView> {
                     student: s,
                     status: _marks[s.id]!,
                     sms: _day?.sms[s.id],
+                    punch: _day?.punches[s.id],
                     note: _marks[s.id] == AttendanceStatus.others
                         ? _notes[s.id]
                         : null,
@@ -718,9 +727,13 @@ class _StudentAttendanceCard extends StatelessWidget {
     required this.onChanged,
     this.sms,
     this.note,
+    this.punch,
   });
 
   final Student student;
+
+  /// Fingerprint punch of the day, if any.
+  final ({String time, bool late})? punch;
   final AttendanceStatus status;
 
   /// Reason when marked "Others".
@@ -777,6 +790,14 @@ class _StudentAttendanceCard extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (punch case final p?) ...[
+                  _SmsChip(
+                    p.late ? '${formatHm(p.time)} · late' : formatHm(p.time),
+                    Icons.fingerprint,
+                    p.late ? AppColors.warning : AppColors.success,
+                  ),
+                  const SizedBox(width: 5),
+                ],
                 if (sms == 'sent')
                   const _SmsChip('SMS sent', Icons.done_all, AppColors.success)
                 else if (sms == 'pending' || sms == 'failed')

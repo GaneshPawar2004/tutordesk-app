@@ -412,6 +412,13 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Fingerprint cutoff ("HH:MM", 24-hour; null = no automatic absent).
+  Future<void> setClassCutoff(SchoolClass c, String? hhmm) async {
+    await api.patch('/classes/${c.id}', {'cutoffTime': hhmm});
+    c.cutoffTime = hhmm;
+    notifyListeners();
+  }
+
   void sortClassesByName() {
     classes.sort(
       (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
@@ -693,6 +700,7 @@ class AppState extends ChangeNotifier {
       ..email = f.email
       ..dateOfBirth = f.dateOfBirth
       ..disabled = f.disabled
+      ..machineId = f.machineId
       ..photoUpdatedAt = f.photoUpdatedAt;
     if (json.containsKey('totalFees')) {
       s
@@ -736,6 +744,12 @@ class AppState extends ChangeNotifier {
       version: (res['version'] as num?)?.toInt(),
       savedBy: res['savedBy'] as String?,
       savedAt: parseDate(res['savedAt']),
+      cutoffTime: res['cutoffTime'] as String?,
+      punches: {
+        for (final r in records)
+          if (r['punchedAt'] case final String t)
+            r['student'] as String: (time: t, late: r['late'] == true),
+      },
       marks: {
         for (final r in records) r['student'] as String: _status(r['status']),
       },

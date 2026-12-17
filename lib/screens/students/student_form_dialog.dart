@@ -42,6 +42,15 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
   );
   late final _roll = TextEditingController(text: widget.student?.rollNo);
   late final _email = TextEditingController(text: widget.student?.email);
+  late final _machineId = TextEditingController(
+    text: widget.student?.machineId?.toString(),
+  );
+
+  /// The Machine ID field shows once the tuition uses a fingerprint machine
+  /// (Kaksha then numbers students itself; this lets the admin change one).
+  bool get _showMachineId =>
+      widget.student?.machineId != null ||
+      appState.students.any((s) => s.machineId != null);
   // The stored (one-time) part — with monthly fees the total also has months.
   late final _fees = TextEditingController(
     text: widget.student == null || widget.student!.oneTimeFees == 0
@@ -86,6 +95,7 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
       _parent,
       _roll,
       _email,
+      _machineId,
       _fees,
       _monthly,
     ]) {
@@ -115,6 +125,12 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
       monthlyFee: double.tryParse(_monthly.text.trim()) ?? 0,
       feeStart: _feeStartKey,
     );
+    final machineId = int.tryParse(_machineId.text.trim());
+    if (machineId != null) {
+      body['machineId'] = machineId;
+    } else if (_isEdit && widget.student!.machineId != null) {
+      body['machineId'] = null; // cleared
+    }
     final photo = _newPhoto;
     final s = await runApiValue(context, () async {
       if (!_isEdit) return appState.addStudent(widget.schoolClass.id, body);
@@ -241,6 +257,34 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
                             : null;
                       },
                     ),
+                    if (_showMachineId)
+                      LabeledField(
+                        label: 'Fingerprint machine ID',
+                        hint: _isEdit
+                            ? 'Machine user ID'
+                            : 'Leave empty: given automatically',
+                        controller: _machineId,
+                        keyboardType: TextInputType.number,
+                        maxLength: 8,
+                        validator: (v) {
+                          final t = v?.trim() ?? '';
+                          if (t.isEmpty) return null;
+                          final n = int.tryParse(t);
+                          if (n == null || n < 1) {
+                            return 'Numbers only (1 or more)';
+                          }
+                          final name = _name.text.trim().toLowerCase();
+                          final other = appState.students.where(
+                            (s) =>
+                                s.machineId == n &&
+                                s != widget.student &&
+                                s.name.trim().toLowerCase() != name,
+                          );
+                          return other.isEmpty
+                              ? null
+                              : 'Already given to ${other.first.name}';
+                        },
+                      ),
                     LabeledField(
                       label: 'Email',
                       hint: 'Enter email',

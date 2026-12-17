@@ -12,6 +12,9 @@ import 'format.dart';
 pw.ThemeData? _theme;
 
 /// Noto Sans (bundled) supports the rupee symbol used by fee amounts.
+/// Noto Sans theme shared by Kaksha PDFs.
+Future<pw.ThemeData> pdfTheme() => _pdfTheme();
+
 Future<pw.ThemeData> _pdfTheme() async => _theme ??= pw.ThemeData.withFont(
   base: pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSans-Regular.ttf')),
   bold: pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSans-Bold.ttf')),
