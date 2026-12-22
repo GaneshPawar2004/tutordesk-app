@@ -1,4 +1,5 @@
 import 'fingerprint_screen.dart';
+import 'teacher_attendance_screen.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -370,6 +371,19 @@ class ProfileScreen extends StatelessWidget {
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => const FingerprintScreen(),
+                        ),
+                      ),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.badge_outlined),
+                      title: const Text('Teacher attendance'),
+                      subtitle: const Text(
+                        'Teachers\' punches · monthly report',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const TeacherAttendanceScreen(),
                         ),
                       ),
                     ),
