@@ -140,6 +140,9 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
   Future<void> _setSms(String mode) =>
       _do(() => api.patch('/devices/settings', {'attendanceSms': mode}));
 
+  Future<void> _setExitSms(bool on) =>
+      _do(() => api.patch('/devices/settings', {'exitSms': on}));
+
   Future<void> _sendStudents(
     Map<String, dynamic> d, {
     bool renumber = false,
@@ -313,6 +316,8 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
       const SizedBox(height: 10),
       _smsCard(data['attendanceSms'] as String? ?? 'absent'),
       const SizedBox(height: 10),
+      _exitSmsCard(data['exitSms'] == true),
+      const SizedBox(height: 10),
       _studentsCard(d, data),
       const SizedBox(height: 10),
       _helpCard(),
@@ -462,6 +467,32 @@ class _FingerprintScreenState extends State<FingerprintScreen> {
       ),
     );
   }
+
+  /// SMS to parents when their child punches out (needs a class out time).
+  Widget _exitSmsCard(bool on) => Card(
+    child: Column(
+      children: [
+        SwitchListTile(
+          value: on,
+          onChanged: _setExitSms,
+          title: const Text(
+            'SMS when a student leaves',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+          subtitle: const Text('"Rahul (Class 8) left at 7:01 pm on …"'),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Text(
+            'A punch from the class out time on counts as leaving '
+            '(set it per class: Classes → hold a class → Fingerprint out time).'
+            '${on ? '\n⚠ One more SMS per student every day.' : ''}',
+            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _smsCard(String mode) {
     const options = {

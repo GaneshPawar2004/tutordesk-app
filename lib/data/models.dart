@@ -5,12 +5,18 @@ DateTime? parseDate(Object? v) =>
 double _num(Object? v) => v is num ? v.toDouble() : 0;
 
 class SchoolClass {
-  SchoolClass({required this.id, required this.name, this.cutoffTime});
+  SchoolClass({
+    required this.id,
+    required this.name,
+    this.cutoffTime,
+    this.outTime,
+  });
 
   factory SchoolClass.fromJson(Map<String, dynamic> j) => SchoolClass(
     id: j['id'] as String,
     name: j['name'] as String,
     cutoffTime: j['cutoffTime'] as String?,
+    outTime: j['outTime'] as String?,
   );
 
   final String id;
@@ -19,6 +25,10 @@ class SchoolClass {
   /// Fingerprint attendance: students who have not punched by this time
   /// ("HH:MM", 24-hour) are marked absent. Null = never.
   String? cutoffTime;
+
+  /// Fingerprint attendance: punches from this time ("HH:MM") on count as
+  /// the student leaving. Null = no out punch.
+  String? outTime;
 }
 
 class Student {
@@ -350,9 +360,11 @@ class AttendanceDay {
     required this.changes,
     this.notes = const {},
     this.punches = const {},
+    this.outs = const {},
     this.savedBy,
     this.savedAt,
     this.cutoffTime,
+    this.outTime,
   });
 
   final bool saved;
@@ -378,6 +390,12 @@ class AttendanceDay {
   /// studentId → fingerprint punch of the day ("HH:MM"; late = after the cutoff).
   final Map<String, ({String time, bool late})> punches;
 
+  /// studentId → leaving punch of the day ("HH:MM").
+  final Map<String, String> outs;
+
   /// The class's fingerprint cutoff ("HH:MM"), if any.
   final String? cutoffTime;
+
+  /// The class's out time ("HH:MM"), if any.
+  final String? outTime;
 }

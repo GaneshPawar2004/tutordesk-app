@@ -419,6 +419,13 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Fingerprint out time ("HH:MM", 24-hour; null = no out punch).
+  Future<void> setClassOutTime(SchoolClass c, String? hhmm) async {
+    await api.patch('/classes/${c.id}', {'outTime': hhmm});
+    c.outTime = hhmm;
+    notifyListeners();
+  }
+
   void sortClassesByName() {
     classes.sort(
       (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
@@ -745,6 +752,11 @@ class AppState extends ChangeNotifier {
       savedBy: res['savedBy'] as String?,
       savedAt: parseDate(res['savedAt']),
       cutoffTime: res['cutoffTime'] as String?,
+      outTime: res['outTime'] as String?,
+      outs: {
+        for (final r in records)
+          if (r['outAt'] case final String t) r['student'] as String: t,
+      },
       punches: {
         for (final r in records)
           if (r['punchedAt'] case final String t)

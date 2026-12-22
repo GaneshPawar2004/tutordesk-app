@@ -249,10 +249,10 @@ class _BatchCard extends StatelessWidget {
     final b = batch;
     final senders = b.senders.map((s) => '${s.name} (${s.count})').join(', ');
     // Lists without a person were made by the server: fingerprint attendance
-    // (present on punch, absent at the class cutoff).
+    // (present on punch, absent at the class cutoff, out on leaving).
     final startedBy = b.createdBy.isNotEmpty
         ? b.createdBy
-        : (b.kind == 'present' || b.kind == 'absent')
+        : (b.kind == 'present' || b.kind == 'absent' || b.kind == 'out')
         ? 'Fingerprint machine'
         : '—';
     final info = Column(

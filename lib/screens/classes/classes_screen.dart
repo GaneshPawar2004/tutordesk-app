@@ -78,6 +78,45 @@ class _ClassesScreenState extends State<ClassesScreen> {
     }
   }
 
+  /// Punches of [c]'s students from the chosen time on count as leaving.
+  Future<void> _setOutTime(SchoolClass c) async {
+    final parts = (c.outTime ?? '19:00').split(':').map(int.parse).toList();
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: parts[0], minute: parts[1]),
+      helpText: '${c.name}: punch from this time = leaving',
+    );
+    if (picked == null || !mounted) return;
+    final hhmm =
+        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+    final label = switch (hhmm) {
+      '12:00' => '12:00 pm (noon)',
+      '00:00' => '12:00 am (midnight)',
+      _ => formatHm(hhmm),
+    };
+    final cutoff = c.cutoffTime;
+    final beforeCutoff = cutoff != null && hhmm.compareTo(cutoff) <= 0;
+    final ok = await confirmDialog(
+      context,
+      title: 'Out time $label?',
+      message:
+          'Every day, a punch of a ${c.name} student from $label on counts as '
+          'leaving. Punches before $label count as arriving.\n\n'
+          'Tip: set it a few minutes before the class ends.'
+          '${beforeCutoff ? '\n\n⚠ This is not after the cutoff time (${formatHm(cutoff)}). Students arriving late would be counted as leaving.' : ''}',
+      confirmLabel: 'SET',
+      confirmColor: AppColors.primary,
+    );
+    if (!ok || !mounted) return;
+    if (await runApi(context, () => appState.setClassOutTime(c, hhmm)) &&
+        mounted) {
+      showSuccess(
+        context,
+        '${c.name}: punches from ${formatHm(hhmm)} = leaving',
+      );
+    }
+  }
+
   Future<void> _showOptions(SchoolClass c) async {
     final action = await showModalBottomSheet<String>(
       context: context,
@@ -108,6 +147,22 @@ class _ClassesScreenState extends State<ClassesScreen> {
                   title: const Text('Remove cutoff time'),
                   onTap: () => Navigator.pop(ctx, 'cutoff-off'),
                 ),
+              ListTile(
+                leading: const Icon(Icons.logout),
+                title: const Text('Fingerprint out time'),
+                subtitle: Text(
+                  c.outTime == null
+                      ? 'Not set · no out punch'
+                      : 'Punch from ${formatHm(c.outTime)} = leaving',
+                ),
+                onTap: () => Navigator.pop(ctx, 'out'),
+              ),
+              if (c.outTime != null)
+                ListTile(
+                  leading: const Icon(Icons.timer_off_outlined),
+                  title: const Text('Remove out time'),
+                  onTap: () => Navigator.pop(ctx, 'out-off'),
+                ),
             ],
             // Only the admin can delete classes.
             if (appState.isOwner)
@@ -133,6 +188,12 @@ class _ClassesScreenState extends State<ClassesScreen> {
         await runApi(context, () => appState.setClassCutoff(c, null)) &&
         mounted) {
       showSuccess(context, 'Cutoff removed for ${c.name}');
+    }
+    if (action == 'out') _setOutTime(c);
+    if (action == 'out-off' &&
+        await runApi(context, () => appState.setClassOutTime(c, null)) &&
+        mounted) {
+      showSuccess(context, 'Out time removed for ${c.name}');
     }
     if (action == 'delete') {
       final ok = await confirmDialog(

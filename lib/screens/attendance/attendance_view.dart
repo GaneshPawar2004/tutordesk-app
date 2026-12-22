@@ -61,6 +61,25 @@ class _AttendanceViewState extends State<AttendanceView> {
     super.dispose();
   }
 
+  /// The student punched in, the class's out time has passed (or the day is
+  /// over), and there is no leaving punch.
+  bool _missingOut(String studentId) {
+    final day = _day;
+    final outTime = day?.outTime;
+    if (day == null || outTime == null) return false;
+    if (!day.punches.containsKey(studentId) ||
+        day.outs.containsKey(studentId)) {
+      return false;
+    }
+    final today = DateUtils.dateOnly(DateTime.now());
+    if (_date.isBefore(today)) return true;
+    if (_date.isAfter(today)) return false;
+    final now = TimeOfDay.now();
+    final hm =
+        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    return hm.compareTo(outTime) >= 0;
+  }
+
   /// Marks differ from the saved (or default) ones.
   bool get _dirty {
     final day = _day;
@@ -403,6 +422,8 @@ class _AttendanceViewState extends State<AttendanceView> {
     final fingerprint = [
       if (day.punches.isNotEmpty) '${day.punches.length} punched',
       if (day.cutoffTime != null) 'absent after ${formatHm(day.cutoffTime)}',
+      if (day.outTime != null)
+        '${day.outs.length} left · out from ${formatHm(day.outTime)}',
     ];
     final text = fingerprint.isEmpty
         ? saved
@@ -639,6 +660,8 @@ class _AttendanceViewState extends State<AttendanceView> {
                     status: _marks[s.id]!,
                     sms: _day?.sms[s.id],
                     punch: _day?.punches[s.id],
+                    out: _day?.outs[s.id],
+                    missingOut: _missingOut(s.id),
                     note: _marks[s.id] == AttendanceStatus.others
                         ? _notes[s.id]
                         : null,
@@ -728,9 +751,17 @@ class _StudentAttendanceCard extends StatelessWidget {
     this.sms,
     this.note,
     this.punch,
+    this.out,
+    this.missingOut = false,
   });
 
   final Student student;
+
+  /// Fingerprint leaving punch of the day ("HH:MM"), if any.
+  final String? out;
+
+  /// Arrived by fingerprint, the out time has passed, but no leaving punch.
+  final bool missingOut;
 
   /// Fingerprint punch of the day, if any.
   final ({String time, bool late})? punch;
@@ -790,14 +821,6 @@ class _StudentAttendanceCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (punch case final p?) ...[
-                  _SmsChip(
-                    p.late ? '${formatHm(p.time)} · late' : formatHm(p.time),
-                    Icons.fingerprint,
-                    p.late ? AppColors.warning : AppColors.success,
-                  ),
-                  const SizedBox(width: 5),
-                ],
                 if (sms == 'sent')
                   const _SmsChip('SMS sent', Icons.done_all, AppColors.success)
                 else if (sms == 'pending' || sms == 'failed')
@@ -808,6 +831,32 @@ class _StudentAttendanceCard extends StatelessWidget {
                   ),
               ],
             ),
+            // Fingerprint: arriving and leaving punches.
+            if (punch != null || out != null || missingOut) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  if (punch case final p?)
+                    _SmsChip(
+                      p.late
+                          ? 'In ${formatHm(p.time)} · late'
+                          : 'In ${formatHm(p.time)}',
+                      Icons.fingerprint,
+                      p.late ? AppColors.warning : AppColors.success,
+                    ),
+                  if (out case final o?)
+                    _SmsChip(
+                      'Out ${formatHm(o)}',
+                      Icons.logout,
+                      AppColors.primary,
+                    )
+                  else if (missingOut)
+                    const _SmsChip('No out punch', Icons.logout, Colors.grey),
+                ],
+              ),
+            ],
             const SizedBox(height: 12),
             Row(
               children:
